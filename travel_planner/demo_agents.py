@@ -8,7 +8,7 @@ import math
 import random
 
 from .budget import basic_itinerary
-from .models import Activity, BudgetPlan, Flight, Itinerary, Stay, TripRequest
+from .models import Activity, BudgetPlan, Itinerary, Stay, Transport, TripRequest
 
 # Rough scale only, so sample numbers look sensible in each currency.
 SCALE = {"USD": 1, "EUR": 0.9, "GBP": 0.8, "INR": 85, "AUD": 1.5, "CAD": 1.4, "JPY": 150, "SGD": 1.3, "AED": 3.7, "IDR": 16000}
@@ -31,6 +31,23 @@ ACTIVITIES = [
 ]
 
 
+RIDES = {
+    # name, how, price factor, quality, arrival hour, departure hour, why
+    "flight": [
+        ("Sample Saver Air", "one long stop", 0.8, 5, 18, 10, "Low fare for a longer journey."),
+        ("Sample Standard Air", "one short stop", 1.0, 7, 13, 16, "Reasonable hours at a middling price."),
+        ("Sample Direct Air", "nonstop", 1.35, 9, 10, 19, "Nonstop, and it gives you the most time there."),
+    ],
+    "train": [
+        ("Sample Rail", "one change", 0.55, 6, 15, 14, "Comfortable, and it runs centre to centre."),
+        ("Sample Express Rail", "direct", 0.85, 8, 12, 17, "Fast and direct, with room to move around."),
+    ],
+    "bus": [("Sample Coach", "direct", 0.35, 4, 19, 9, "The cheapest seat, for a long ride.")],
+    "car": [("Own car", "driving", 0.6, 6, 14, 15, "Leave when you like and stop on the way.")],
+    "ferry": [("Sample Ferries", "direct sailing", 0.5, 6, 16, 12, "Slow and scenic.")],
+}
+
+
 class DemoAgents:
     live = False
 
@@ -47,32 +64,32 @@ class DemoAgents:
         await self._pause()
         rng, fx = self._setup(req)
         return BudgetPlan(
-            flights_share=0.42, stay_share=0.38, activities_share=0.20,
+            transport_share=0.42, stay_share=0.38, activities_share=0.20,
             daily_essentials_per_person=rng.randint(28, 45) * fx,
-            rationale="Flights and beds are the fixed costs, so they are covered first and activities get what is left.",
+            rationale="Transport and beds are the fixed costs, so they are covered first and activities get what is left.",
         )
 
-    async def flights(self, req: TripRequest, target: int, rejected: list[Flight], note) -> list[Flight]:
+    async def transport(self, req: TripRequest, target: int, rejected: list[Transport], note) -> list[Transport]:
         await note("Comparing sample fares")
         await self._pause()
         rng, fx = self._setup(req)
-        base = rng.randint(190, 620) * fx * req.travelers
+        base = rng.randint(190, 620) * fx
+        modes = req.transport or ["flight", "train", "bus", "car"]
 
-        def option(name, stops, factor, quality, arrive, leave, why):
-            return Flight(
-                airline=name, summary=f"{req.origin} to {req.destination} and back, {stops}",
-                total_price=base * factor, quality=quality, why=why, source_url=None,
+        def option(mode, name, how, factor, quality, arrive, leave, why):
+            # A car costs the same however many people are in it; tickets are per person.
+            units = math.ceil(req.travelers / 5) * 2 if mode == "car" else req.travelers
+            return Transport(
+                mode=mode, operator=name, summary=f"{req.origin} to {req.destination} and back, {how}",
+                total_price=base * factor * units, quality=quality, why=why, source_url=None,
                 arrival=dt.datetime.combine(req.start_date, dt.time(arrive)).isoformat(timespec="minutes"),
                 departure=dt.datetime.combine(req.end_date, dt.time(leave)).isoformat(timespec="minutes"),
             )
 
         if rejected:
-            return [option("Sample Basic", "two stops, hand luggage only", 0.55, 3, 21, 8, "Cheapest fare, awkward hours.")]
-        return [
-            option("Sample Saver", "one long stop", 0.8, 5, 18, 10, "Low fare for a longer journey."),
-            option("Sample Standard", "one short stop", 1.0, 7, 13, 16, "Reasonable hours at a middling price."),
-            option("Sample Direct", "nonstop", 1.35, 9, 10, 19, "Nonstop, and it gives you the most time there."),
-        ]
+            mode = min(modes, key=lambda m: RIDES[m][0][2])
+            return [option(mode, "Sample Basic", "slowest route", RIDES[mode][0][2] * 0.7, 3, 21, 8, "Cheapest way there, awkward hours.")]
+        return [option(mode, *ride) for mode in modes for ride in RIDES[mode]]
 
     async def stays(self, req: TripRequest, target: int, rejected: list[Stay], note) -> list[Stay]:
         await note("Comparing sample room rates")

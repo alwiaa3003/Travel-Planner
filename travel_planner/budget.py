@@ -7,13 +7,14 @@ import math
 from bisect import bisect_right
 from dataclasses import dataclass
 
-from .models import Activity, Flight, Itinerary, ItineraryDay, ItineraryItem, Stay, TripRequest
+from .models import Activity, Itinerary, ItineraryDay, ItineraryItem, Stay, Transport, TripRequest
 
 RESERVE = 0.05  # kept back for price drift; released only if nothing else fits
 HOURS = {"relaxed": 5, "balanced": 9, "packed": 12}  # sightseeing window per full day
 DAY_START, DAY_END = 9 * 60, 22 * 60
 GAP = 60  # travel/meal time between activities
-AFTER_LANDING, BEFORE_TAKEOFF = 120, 180
+# Minutes lost after arriving and before leaving: airports are slow, your own car is not.
+BUFFERS = {"flight": (120, 180), "train": (45, 60), "bus": (45, 60), "car": (30, 30), "ferry": (60, 90)}
 MAX_ACTIVITIES = 13  # the search below is exhaustive: 2**13 subsets
 PREFERRED = {"morning": 9 * 60, "any": 9 * 60, "afternoon": 13 * 60, "evening": 18 * 60}
 
@@ -34,7 +35,7 @@ class Window:
 
 @dataclass
 class Selection:
-    flight: Flight
+    transport: Transport
     stay: Stay
     activities: dict[str, Activity]
     costs: dict[str, int]
@@ -64,13 +65,14 @@ def parse_local(value: str | None, default: dt.datetime) -> dt.datetime:
         return default
 
 
-def day_windows(req: TripRequest, flight: Flight) -> list[Window]:
-    """What each day has room for, given when the flights land and leave (2pm if unknown)."""
+def day_windows(req: TripRequest, transport: Transport) -> list[Window]:
+    """What each day has room for, given when the party arrives and leaves (2pm if unknown)."""
     two_pm = dt.time(14)
-    arrive = parse_local(flight.arrival, dt.datetime.combine(req.start_date, two_pm))
-    leave = parse_local(flight.departure, dt.datetime.combine(req.end_date, two_pm))
-    earliest = arrive + dt.timedelta(minutes=AFTER_LANDING)
-    latest = leave - dt.timedelta(minutes=BEFORE_TAKEOFF)
+    after, before = BUFFERS[transport.mode]
+    arrive = parse_local(transport.arrival, dt.datetime.combine(req.start_date, two_pm))
+    leave = parse_local(transport.departure, dt.datetime.combine(req.end_date, two_pm))
+    earliest = arrive + dt.timedelta(minutes=after)
+    latest = leave - dt.timedelta(minutes=before)
     windows = []
     for day in req.dates:
         midnight = dt.datetime.combine(day, dt.time())
@@ -129,58 +131,60 @@ def _activity_frontier(
 
 def choose(
     req: TripRequest,
-    flights: list[Flight],
+    transport: list[Transport],
     stays: list[Stay],
     activities: list[Activity],
     essentials: int,
+    keep_reserve: bool = True,
 ) -> Selection | None:
     """Best-rated combination whose total is within budget, or None if there isn't one."""
     pool = {f"A{i + 1}": a for i, a in enumerate(activities[:MAX_ACTIVITIES])}
     cache: dict[tuple, list] = {}
 
-    def frontier_for(flight: Flight) -> list:
-        windows = day_windows(req, flight)
+    def frontier_for(ride: Transport) -> list:
+        windows = day_windows(req, ride)
         key = tuple((w.start, w.limit) for w in windows)
         if key not in cache:
             cache[key] = _activity_frontier(req, pool, windows)
         return cache[key]
 
     reserve = math.ceil(req.budget * RESERVE)
-    for held_back in (reserve, 0):
+    for held_back in (reserve, 0) if keep_reserve else (0,):
         best = None
-        for flight in flights:
+        for ride in transport:
             for stay in stays:
-                fixed = flight.cost + stay_cost(req, stay) + essentials
+                fixed = ride.cost + stay_cost(req, stay) + essentials
                 left = req.budget - held_back - fixed
                 if left < 0:
                     continue
-                frontier = frontier_for(flight)
+                frontier = frontier_for(ride)
                 top = max(frontier[-1][1], 1)
                 cost, value, ids = frontier[bisect_right(frontier, left, key=lambda s: s[0]) - 1]
-                score = 3 * flight.quality + 4 * stay.quality + 30 * value / top
+                score = 3 * ride.quality + 4 * stay.quality + 30 * value / top
                 rank = (score, -(fixed + cost))
                 if best is None or rank > best[0]:
-                    best = (rank, flight, stay, ids, cost)
+                    best = (rank, ride, stay, ids, cost)
         if best:
-            _, flight, stay, ids, cost = best
+            _, ride, stay, ids, cost = best
+            fixed_and_activities = ride.cost + stay_cost(req, stay) + essentials + cost
             return Selection(
-                flight,
+                ride,
                 stay,
                 {k: pool[k] for k in ids},
                 {
-                    "flights": flight.cost,
+                    "transport": ride.cost,
                     "stay": stay_cost(req, stay),
                     "activities": cost,
                     "essentials": essentials,
                 },
-                used_reserve=held_back == 0,
+                used_reserve=fixed_and_activities > req.budget - reserve,
             )
     return None
 
 
-def cheapest(req: TripRequest, flights: list[Flight], stays: list[Stay], essentials: int) -> dict[str, int]:
+def cheapest(req: TripRequest, transport: list[Transport], stays: list[Stay], essentials: int) -> dict[str, int]:
     return {
-        "flights": min(f.cost for f in flights),
+        "transport": min(t.cost for t in transport),
         "stay": min(stay_cost(req, s) for s in stays),
         "activities": 0,
         "essentials": essentials,
@@ -205,7 +209,7 @@ def _minutes(text: str) -> int | None:
 def itinerary_problems(plan: Itinerary, req: TripRequest, sel: Selection) -> list[str]:
     """Check a schedule against what was actually booked. Empty means it holds together."""
     problems = []
-    windows = {w.date.isoformat(): w for w in day_windows(req, sel.flight)}
+    windows = {w.date.isoformat(): w for w in day_windows(req, sel.transport)}
     if [d.date for d in plan.days] != list(windows):
         return [f"days must be exactly {', '.join(windows)} in order"]
     seen: list[str] = []
@@ -231,9 +235,9 @@ def itinerary_problems(plan: Itinerary, req: TripRequest, sel: Selection) -> lis
                 continue
             busy_until = start + math.ceil(activity.duration_hours * 60)
             if start < w.start and w.start > DAY_START:
-                problems.append(f"{day.date}: {item.activity_id} starts before {clock(min(w.start, 1439))}, too soon after landing")
+                problems.append(f"{day.date}: {item.activity_id} starts before {clock(min(w.start, 1439))}, too soon after arriving")
             if busy_until > w.limit and w.limit < DAY_END:
-                problems.append(f"{day.date}: {item.activity_id} ends after {clock(max(w.limit, 0))}, too close to the flight home")
+                problems.append(f"{day.date}: {item.activity_id} ends after {clock(max(w.limit, 0))}, too close to the journey home")
             elif busy_until > 24 * 60:
                 problems.append(f"{day.date}: {item.activity_id} runs past midnight")
     for key in sel.activities:
@@ -242,9 +246,26 @@ def itinerary_problems(plan: Itinerary, req: TripRequest, sel: Selection) -> lis
     return problems
 
 
+def _add_journeys(days: list[ItineraryDay], req: TripRequest, ride: Transport) -> None:
+    """Put the arrival and the journey home on the schedule, when their times are known."""
+    unknown = dt.datetime.min
+    arrive, leave = parse_local(ride.arrival, unknown), parse_local(ride.departure, unknown)
+    by_date = {d.date: d.items for d in days}
+    if unknown in (arrive, leave) or arrive >= leave:
+        return
+
+    def item(at: dt.datetime, title: str) -> ItineraryItem:
+        return ItineraryItem(start=f"{at:%H:%M}", title=title, detail=f"{ride.operator}. {ride.summary.rstrip('.')}.", activity_id=None)
+
+    if (items := by_date.get(arrive.date().isoformat())) is not None:
+        items.insert(0, item(arrive, f"Arrive in {req.destination}"))
+    if (items := by_date.get(leave.date().isoformat())) is not None:
+        items.append(item(leave, f"Head home to {req.origin}"))
+
+
 def basic_itinerary(req: TripRequest, sel: Selection) -> Itinerary:
     """A valid schedule built by rule. Demo mode uses it, and it is the fallback for a bad model schedule."""
-    windows = day_windows(req, sel.flight)
+    windows = day_windows(req, sel.transport)
     packed = pack(sel.activities, windows)
     assert packed is not None  # choose() only returns selections that pack
     order = {"morning": 0, "any": 1, "afternoon": 2, "evening": 3}
@@ -267,8 +288,9 @@ def basic_itinerary(req: TripRequest, sel: Selection) -> Itinerary:
         else:
             theme = sel.activities[keys[0]].category.capitalize() if keys else "Open day"
         days.append(ItineraryDay(date=w.date.isoformat(), theme=theme, items=items))
+    _add_journeys(days, req, sel.transport)
     return Itinerary(
         overview=f"{req.nights} nights in {req.destination}, staying at {sel.stay.name}.",
         days=days,
-        tips=["Prices move. Recheck the flight and the stay before you book either."],
+        tips=["Prices move. Recheck the transport and the stay before you book either."],
     )

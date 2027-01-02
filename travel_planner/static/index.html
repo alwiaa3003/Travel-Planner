@@ -4,149 +4,278 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Travel planner</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M0 16h32' stroke='%230067b1' stroke-width='8'/><circle cx='16' cy='16' r='9' fill='%23fff' stroke='%231b2a33' stroke-width='5'/></svg>">
 <style>
+/* Overpass descends from road-sign lettering. The overrides centre its capitals in buttons and badges. */
+@font-face { font-family: Overpass; src: url(/static/overpass.woff2) format("woff2"); font-weight: 100 900; font-display: swap; ascent-override: 98%; descent-override: 28%; line-gap-override: 0%; }
 :root {
-  color-scheme: light dark;
-  --page: #eaf0f2; --card: #fff; --ink: #10262e; --soft: #51666e; --line: #cbd7db; --accent: #0b6b70; --on-accent: #fff; --bad: #b3261e;
-  --flights: #2563c9; --stay: #8a3fa8; --activities: #c2570c; --essentials: #5e7a1f; --left: #dbe4e7;
+  color-scheme: light;
+  --ink: #1b2a33; --soft: #566670; --side: #e7eef1; --line: #cfdae0; --hair: #dfe7ea; --link: #0067b1; --bad: #b3261e;
+  --track: 12px; --hub: 52px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #0d1a1f; --card: #15262d; --ink: #e6eff1; --soft: #9db1b8; --line: #2d434c; --accent: #5cc4c2; --on-accent: #08201f; --bad: #ff9d94;
-    --flights: #6d9df0; --stay: #c388dc; --activities: #ee9350; --essentials: #a5c25c; --left: #2b3f47;
-  }
-}
-* { box-sizing: border-box; }
+*, ::before, ::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; }
-main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 64px; display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 28px; align-items: start; }
-h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 16px; letter-spacing: -.01em; }
-h2 { font-size: 1.2rem; margin: 0 0 12px; }
-h3 { font-size: 1rem; margin: 0; }
-p { margin: 0; }
-.card { background: var(--card); border-radius: 12px; padding: 20px; }
-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-label, legend { font-size: .875rem; font-weight: 600; display: block; padding: 0; }
-input, select, textarea { width: 100%; min-height: 42px; margin-top: 4px; padding: 8px 10px; font: inherit; font-size: .95rem; font-weight: 400; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 8px; }
-textarea { min-height: 64px; resize: vertical; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.chips label { font-weight: 500; position: relative; }
-.chips input { position: absolute; inset: 0; opacity: 0; min-height: 0; margin: 0; cursor: pointer; }
-.chips span { display: block; padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; }
-.chips input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.chips input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
-.hint { font-size: .85rem; color: var(--soft); margin-top: 6px; }
-button { font: inherit; font-weight: 600; min-height: 46px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); cursor: pointer; padding: 0 18px; }
-button.quiet { background: none; color: var(--accent); min-height: 38px; }
-#output { display: grid; gap: 20px; min-width: 0; }
-.agents { list-style: none; margin: 0; padding: 0; }
-.agents li { display: grid; grid-template-columns: 14px 92px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
-.agents li:first-child { border-top: 0; }
-.agents b { font-weight: 600; }
-.agents span { color: var(--soft); overflow-wrap: anywhere; }
-.dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line); }
-[data-status=working] .dot { border-color: var(--accent); border-right-color: transparent; animation: spin 1s linear infinite; }
-[data-status=done] .dot, [data-status=waiting] .dot { background: var(--accent); border-color: var(--accent); }
-[data-status=error] .dot { background: var(--bad); border-color: var(--bad); }
-@keyframes spin { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { [data-status=working] .dot { animation: none; border-color: var(--accent); } }
-.headline { font-size: clamp(1.5rem, 4vw, 2.1rem); line-height: 1.2; font-weight: 600; letter-spacing: -.02em; }
-.bar { display: flex; gap: 2px; height: 22px; margin: 16px 0 12px; border-radius: 6px; overflow: hidden; background: var(--card); }
-.bar i { display: block; min-width: 0; }
-table { width: 100%; border-collapse: collapse; }
-td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
-td:last-child { text-align: right; white-space: nowrap; padding-left: 12px; }
-.num { font-variant-numeric: tabular-nums; }
-tr.total td { font-weight: 700; border-top: 2px solid var(--ink); }
-.key { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 8px; }
-.notice { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); font-size: .92rem; }
-.bookings { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
-.bookings .cost { font-size: 1.25rem; font-weight: 600; margin: 2px 0 6px; }
+body { margin: 0; background: #fff; color: var(--ink); font: 400 16px/1.4 Overpass, "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+h1, h2, h3, p, ol, ul { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+h1 { font-size: 25px; font-weight: 800; line-height: 1.2; text-wrap: balance; }
+h2 { font-size: 20px; font-weight: 800; line-height: 1.25; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, summary, .chips label { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
 .soft { color: var(--soft); }
-details { margin-top: 12px; }
-summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: .92rem; }
-details ul { margin: 8px 0 0; padding-left: 18px; font-size: .92rem; }
-a { color: var(--accent); }
-.day { padding: 18px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 16px; }
-.day ol { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 12px; }
-.day ol li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; }
-.item { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.item b { font-weight: 600; }
-.unpaid b { font-weight: 500; color: var(--soft); }
-.small { font-size: .92rem; }
 .bad { color: var(--bad); }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 4px; }
-@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 20px 14px 48px; } .day { grid-template-columns: 1fr; gap: 4px; } }
-@media print { aside, #progress, button, details { display: none !important; } main { display: block; padding: 0; } body, .card { background: #fff; color: #000; } .card { padding: 8px 0; } .day { break-inside: avoid; } i, .key { print-color-adjust: exact; } }
+a { color: var(--link); font-weight: 600; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.app { display: grid; grid-template-columns: 312px minmax(0, 1fr); min-height: 100vh; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; padding: 32px 32px 40px 40px; align-items: start; align-content: start; }
+main.alone { grid-template-columns: minmax(0, 1fr); }
+
+/* Form */
+.side { background: var(--side); padding: 32px 28px; }
+form { display: grid; gap: 15px; margin-top: 18px; }
+form label, legend, .lab { font-size: 14px; font-weight: 600; padding: 0; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.in, form label > input, form label > select, form label > textarea { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 12px; background: #fff; border: 1px solid transparent; border-radius: 8px; font-size: 16px; font-weight: 600; }
+form input[type=date] { padding-inline: 8px 4px; font-size: 13.5px; }
+form select { padding-left: 8px !important; }
+form label > textarea { min-height: 62px; resize: vertical; font-weight: 400; }
+::placeholder { color: var(--soft); opacity: 1; }
+.money { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 2px; }
+.money select { border-radius: 8px 0 0 8px; } .money input { border-radius: 0 8px 8px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.chips label { position: relative; }
+.chips input, .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.chips span { display: block; padding: 6px 14px; border-radius: 20px; background: #fff; font-size: 15px; line-height: 22px; }
+.chips input:checked + span, .seg input:checked + span { background: var(--ink); color: #fff; }
+.chips input:focus-visible + span, .seg input:focus-visible + span { outline: 3px solid var(--link); outline-offset: 2px; }
+.pick summary { display: flex; justify-content: space-between; gap: 8px; align-items: center; list-style: none; }
+.pick summary::-webkit-details-marker { display: none; }
+.pick summary::after { content: ""; flex: none; width: 8px; height: 8px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.pick[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; background: #fff; border-radius: 8px; margin-top: 4px; padding: 3px; }
+.seg label { position: relative; text-align: center; font-size: 15px; }
+.seg span { display: block; padding: 8px 0; border-radius: 6px; }
+.hint { font-size: 14px; color: var(--soft); margin-top: 6px; }
+.solid { min-height: 50px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--ink); color: #fff; font-size: 17px; font-weight: 700; }
+.solid:hover { background: #2c414d; }
+.plain { min-height: 38px; padding: 0 14px; border: 2px solid var(--line); border-radius: 8px; background: #fff; font-size: 15px; font-weight: 700; }
+.plain:hover { border-color: var(--ink); }
+.plain:disabled { color: var(--soft); border-color: var(--hair); cursor: default; }
+
+/* Heading and messages */
+.head { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
+.head p { margin-top: 4px; }
+.intro { max-width: 62ch; margin-top: 12px; }
+.note { margin-top: 16px; padding: 11px 14px; border-radius: 8px; background: var(--side); font-size: 15px; max-width: 70ch; }
+.note:empty { display: none; }
+.note.bad { background: #fbeae8; }
+
+/* The map. One dark trunk; each day branches off it in its own colour. */
+#map { margin-top: 28px; position: relative; }
+.day { position: relative; display: grid; grid-template-columns: var(--hub) minmax(0, 1fr); column-gap: 32px; padding-bottom: 34px; --c: var(--ink); }
+.day::before { content: ""; position: absolute; left: calc(var(--hub) / 2 - var(--track) / 2); top: 26px; bottom: -26px; width: var(--track); background: var(--ink); }
+.day:last-child::before { display: none; }
+.day:last-child { padding-bottom: 0; }
+.hub { position: relative; z-index: 2; width: var(--hub); height: var(--hub); border-radius: 50%; display: grid; place-content: center; text-align: center; background: var(--c); color: #fff; font-size: 16px; font-weight: 800; line-height: 17px; text-transform: uppercase; }
+.day h2 { align-self: center; font-size: 18px; color: var(--c); }
+.row { grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: repeat(var(--per), minmax(0, 1fr)); align-items: start; padding-left: 94px; }
+/* Trunk to branch: down from the hub, round the corner, out to the first stop. */
+.row::before { content: ""; position: absolute; z-index: 1; left: calc(var(--hub) / 2 - var(--track) / 2); top: -26px; width: 76px; height: 64px; border: solid var(--c); border-width: 0 0 var(--track) var(--track); border-bottom-left-radius: 34px; }
+.row.goes-on::after { content: ""; position: absolute; left: calc(var(--hub) / 2 - var(--track) / 2); top: -26px; bottom: 0; width: var(--track); background: var(--c); }
+.row + .row::before, .open + .row::before { top: -40px; height: 78px; }
+.stop { position: relative; display: block; width: 100%; padding: 54px 14px 14px 0; border: 0; background: none; text-align: left; font-size: 15px; line-height: 19px; }
+.stop::before { content: ""; position: absolute; top: 26px; left: -14px; right: 0; height: var(--track); background: var(--c); }
+.stop.end::before { right: auto; width: 28px; }
+.stop i { position: absolute; top: 20px; left: 0; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 5px solid var(--ink); transition: background .15s; }
+.stop.minor i { top: 25px; left: 5px; width: 14px; height: 14px; border-width: 3px; }
+.stop b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: 700; overflow-wrap: anywhere; }
+.stop.minor b { font-weight: 400; }
+.stop span { color: var(--soft); display: block; }
+.stop:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.stop:hover i, .stop[aria-expanded=true] i { background: var(--c); }
+.stop:focus-visible { outline-offset: -2px; border-radius: 8px; }
+.free { grid-column: 2; font-size: 15px; margin-top: 4px; }
+.open { grid-column: 2; margin: 4px 0 26px; padding: 16px 18px; border: 2px solid var(--c); border-radius: 12px; display: grid; gap: 8px; position: relative; background: #fff; font-size: 15px; }
+.open h3 { font-size: 17px; line-height: 1.3; }
+.choices { border-top: 1px solid var(--hair); margin-top: 6px; }
+.choices li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--hair); line-height: 19px; }
+.choices li > div { flex: 1; min-width: 0; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.opened-more { position: absolute; left: -66px; top: -8px; bottom: -32px; width: var(--track); background: var(--c); }
+#after { margin-top: 36px; padding-top: 20px; border-top: 2px solid var(--line); max-width: 70ch; }
+#after li { padding: 8px 0; border-top: 1px solid var(--hair); font-size: 15px; }
+#after li:first-child { border: 0; }
+.busy #map, .busy #panel { opacity: .45; pointer-events: none; }
+
+/* No room for branches: the day's stops sit on its own line, top to bottom. */
+.tall .day { column-gap: 20px; }
+.tall .row { padding-left: 72px; display: block; }
+.tall .row::before, .tall .row.goes-on::after { top: 0; bottom: 0; height: auto; width: var(--track); border: 0; border-radius: 0; background: var(--c); }
+.tall .stop { padding: 11px 0; }
+.tall .stop::before { display: none; }
+.tall .stop i { top: 11px; left: -58px; z-index: 2; }
+.tall .stop.minor i { top: 15px; left: -53px; }
+.tall h2 + .row { margin-top: -6px; padding-top: 10px; }
+.tall h2 + .row::before { top: -10px !important; }
+.tall .row:not(.goes-on)::before { bottom: auto; height: 24px; }
+.tall h2 + .row:not(.goes-on)::before { height: 44px; }
+.tall .open { margin-bottom: 14px; }
+.tall .opened-more { top: -8px; bottom: -18px; left: -54px; }
+
+/* The team at work, drawn the same way: three researchers run side by side. */
+#team { margin-top: 30px; position: relative; max-width: 620px; }
+#team::before { content: ""; position: absolute; left: 20px; top: 20px; bottom: 54px; width: var(--track); background: var(--ink); }
+#team li { position: relative; padding: 0 0 24px 76px; min-height: 66px; --c: var(--ink); }
+#team li.branch { padding-left: 132px; }
+#team li.branch::before { content: ""; position: absolute; left: 20px; top: -36px; width: 82px; height: 56px; border: solid var(--c); border-width: 0 0 var(--track) var(--track); border-bottom-left-radius: 34px; }
+#team i { position: absolute; z-index: 1; left: 14px; top: 2px; width: 24px; height: 24px; border-radius: 50%; border: 5px solid var(--ink); background: #fff; }
+#team li.branch i { left: 92px; }
+#team b { display: block; font-weight: 700; font-size: 17px; }
+#team span { color: var(--soft); font-size: 15px; overflow-wrap: anywhere; }
+[data-status=working] i { animation: pulse 1s ease-in-out infinite alternate; }
+#team [data-status=done] i, #team [data-status=waiting] i { background: var(--c); }
+#team [data-status=error] i { background: var(--bad); border-color: var(--bad); }
+@keyframes pulse { to { box-shadow: 0 0 0 7px rgb(27 42 51 / .18); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } [data-status=working] i { box-shadow: 0 0 0 6px rgb(27 42 51 / .18); } }
+
+/* Transport and stay */
+#panel { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); }
+.card { border: 2px solid var(--line); border-radius: 12px; margin-top: 14px; padding: 4px 18px; }
+.opt { border-top: 1px solid var(--hair); }
+.opt:first-child { border: 0; }
+.opt > summary { display: flex; align-items: center; gap: 10px; padding: 11px 0; list-style: none; font-size: 15px; line-height: 19px; }
+.opt > summary::-webkit-details-marker { display: none; }
+.opt > summary > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.opt > summary b { white-space: nowrap; }
+.opt > summary:hover > span { text-decoration: underline; text-underline-offset: 3px; }
+.opt small { display: block; font-size: 14px; color: var(--soft); }
+.badge { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-content: center; background: var(--ink); color: #fff; font-size: 14px; font-weight: 800; }
+.chosen .badge { background: var(--link); }
+.more { display: grid; gap: 8px; padding: 0 0 14px; font-size: 15px; justify-items: start; }
+.card.base { padding-block: 16px 14px; display: grid; gap: 6px; font-size: 15px; }
+.base h3 { font-size: 17px; }
+details.base > summary { font-weight: 700; margin-top: 12px; }
+.base > details > summary { color: var(--link); font-weight: 700; margin-top: 4px; }
+
+/* Budget strip: widths follow the amounts */
+#strip { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 3px; background: #fff; }
+#strip div { flex: 1 1 0; min-width: max-content; padding: 13px 20px 12px; background: var(--ink); color: #fff; font-size: 15px; line-height: 20px; }
+#strip b { display: block; font-size: 21px; line-height: 26px; font-weight: 800; }
+#strip .left { background: var(--line); color: var(--ink); padding-inline: 12px; }
+
+@media (max-height: 640px) { #strip { position: static; } }
+@media (max-width: 1180px) { main { grid-template-columns: minmax(0, 1fr); } #panel { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: start; } }
+@media (max-width: 800px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { padding: 24px 18px; } main { padding: 28px 18px 32px; }
+  #strip { position: static; display: grid; grid-template-columns: 1fr 1fr; }
+  #strip div { min-width: 0; padding-inline: 18px; } #strip .left { grid-column: 1 / -1; padding-inline: 18px; }
+}
+@media print {
+  .side, #print, .acts, .choices, .base details, #panel button, #hint { display: none !important; }
+  .app, main { display: block; padding: 0; } .day, .card { break-inside: avoid; } #strip { position: static; margin-top: 20px; } #panel { margin-top: 24px; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
 </style>
 </head>
 <body>
-<main>
-  <aside class="card">
-    <h1>Plan a trip</h1>
+<div class="app">
+  <aside class="side">
+    <h1>Where are we going?</h1>
     <form id="form">
       <label>From<input name="origin" required minlength="2" maxlength="80" autocomplete="off"></label>
       <label>To<input name="destination" required minlength="2" maxlength="80" autocomplete="off"></label>
-      <div class="pair">
+      <div class="two">
         <label>Leave<input type="date" name="start_date" required></label>
         <label>Return<input type="date" name="end_date" required></label>
       </div>
-      <div class="pair">
-        <label>Total budget<input type="number" name="budget" required min="1" step="1" value="3000" inputmode="numeric"></label>
-        <label>Currency<select name="currency"><option>USD<option>EUR<option>GBP<option>INR<option>AUD<option>CAD<option>JPY<option>SGD<option>AED<option>IDR</select></label>
-      </div>
-      <div class="pair">
+      <div class="two">
         <label>Travellers<input type="number" name="travelers" required min="1" max="9" value="2"></label>
         <label>Pace<select name="pace"><option value="relaxed">Relaxed<option value="balanced" selected>Balanced<option value="packed">Packed</select></label>
       </div>
-      <fieldset><legend>Interests</legend><div class="chips" id="interests"></div></fieldset>
-      <label>Anything else<textarea name="notes" maxlength="1000" placeholder="Vegetarian, no early flights"></textarea></label>
-      <fieldset><legend>Agents</legend>
-        <div class="chips">
-          <label><input type="radio" name="mode" value="live"><span>Live research</span></label>
+      <fieldset><legend>Total budget</legend>
+        <div class="money">
+          <select class="in" name="currency" aria-label="Currency"><option>USD<option>EUR<option>GBP<option>INR<option>AUD<option>CAD<option>JPY<option>SGD<option>AED<option>IDR</select>
+          <input class="in" type="number" name="budget" aria-label="Amount" required min="1" step="1" value="3000" inputmode="numeric">
+        </div>
+      </fieldset>
+      <fieldset><legend>Travel by</legend><div class="chips" id="transport"></div></fieldset>
+      <div><span class="lab" id="intlab">Interests</span>
+        <details class="pick"><summary class="in" aria-labelledby="intlab picked"><span id="picked">Anything</span></summary><div class="chips" id="interests"></div></details>
+      </div>
+      <label>Anything else<textarea name="notes" maxlength="1000" placeholder="Vegetarian, no early starts"></textarea></label>
+      <fieldset><legend>Research</legend>
+        <div class="seg">
+          <label><input type="radio" name="mode" value="live"><span>Live</span></label>
           <label><input type="radio" name="mode" value="demo" checked><span>Demo</span></label>
         </div>
         <p class="hint" id="modehint"></p>
       </fieldset>
-      <button id="go">Plan trip</button>
-      <p class="bad small" id="formerror" role="alert"></p>
+      <button class="solid" id="go">Plan trip</button>
+      <p class="bad" id="formerror" role="alert"></p>
     </form>
   </aside>
-  <section id="output" aria-label="Your plan">
-    <div class="card" id="progress">
-      <h2>The team</h2>
-      <ul class="agents" id="agents" aria-live="polite"></ul>
+  <main id="main" class="alone" aria-label="Your plan">
+    <div>
+      <div class="head"><div><h1 id="title" tabindex="-1">Your trip, stop by stop</h1><p class="soft" id="sub"></p></div><button class="plain" id="print" type="button" hidden>Print</button></div>
+      <p class="intro" id="intro" hidden></p>
+      <p class="note" id="demo" hidden>Demo: every price, route and business here is invented. Switch to live research for real options.</p>
+      <p class="note" id="status" role="status"></p>
+      <ol id="team"></ol>
+      <div id="map" hidden></div>
+      <div id="after" hidden></div>
     </div>
-    <div id="result" hidden style="display:grid;gap:20px"></div>
-  </section>
-</main>
+    <div id="panel" hidden></div>
+  </main>
+</div>
+<div id="strip" hidden></div>
 <script>
 const $ = s => document.querySelector(s);
-const form = $('#form'), result = $('#result');
-const ROLES = {
+const form = $('#form'), map = $('#map');
+const TEAM = {
   budget: ['Budget', 'Splits the money and holds the limit'],
-  flights: ['Flights', 'Finds round trips at several prices'],
+  transport: ['Transport', 'Compares flights, trains, buses and driving'],
   stays: ['Stays', 'Finds places to sleep at several prices'],
   activities: ['Activities', 'Matches things to do with your interests'],
   itinerary: ['Itinerary', 'Schedules it all, day by day'],
 };
-const COSTS = { flights: 'Flights', stay: 'Stay', activities: 'Activities', essentials: 'Food and local transport' };
-let running = null;
+const MODES = { flight: 'Flight', train: 'Train', bus: 'Bus', car: 'Car', ferry: 'Ferry' };
+const COSTS = { transport: 'Transport', stay: 'Stay', activities: 'Activities', essentials: 'Food and local transport' };
+const LINES = ['#0067b1', '#b8480f', '#23794a', '#a0308c', '#806000', '#b3264a'];
+const IDLE = 'Fill in the form and five agents will plan it, inside your budget.';
+let running = null, plan = null, opened = null, per = 0;
 
 // Build DOM nodes rather than HTML strings: agent text comes from the web.
 function el(tag, props = {}, ...kids) {
   const n = Object.assign(document.createElement(tag), props);
-  n.append(...kids.filter(k => k != null && k !== false));
+  n.append(...kids.flat().filter(k => k != null && k !== false && k !== ''));
   return n;
 }
 const iso = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const addDays = (s, n) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDate() + n); return iso(d); };
+const money = n => new Intl.NumberFormat(undefined, { style: 'currency', currency: plan.request.currency, maximumFractionDigits: 0 }).format(n);
+const price = n => n ? money(n) : 'Free';
+const sentence = s => s && s.trim().replace(/[.\s]*$/, '.');
 
+/* ---------- form ---------- */
+const chip = (name, value, text) => el('label', {}, el('input', { type: 'checkbox', name, value }), el('span', {}, text));
 for (const name of ['Food', 'Culture', 'History', 'Art', 'Nature', 'Adventure', 'Nightlife', 'Shopping', 'Relaxation', 'Family', 'Photography', 'Architecture'])
-  $('#interests').append(el('label', {}, el('input', { type: 'checkbox', name: 'interests', value: name.toLowerCase() }), el('span', {}, name)));
+  $('#interests').append(chip('interests', name.toLowerCase(), name));
+$('#interests').onchange = () => {
+  const on = [...$('#interests').querySelectorAll(':checked')].map(i => i.value).join(', ');
+  $('#picked').textContent = on ? on[0].toUpperCase() + on.slice(1) : 'Anything';
+};
+const any = chip('', '', 'Any');
+$('#transport').append(any, ...Object.entries(MODES).map(([v, n]) => chip('transport', v, n)));
+any.firstChild.checked = true;
+$('#transport').onchange = e => {
+  const modes = [...form.querySelectorAll('[name=transport]')];
+  if (e.target === any.firstChild) modes.forEach(m => m.checked = false);
+  any.firstChild.checked = !modes.some(m => m.checked);
+};
 
 const today = iso(new Date());
 form.start_date.min = today;
@@ -164,130 +293,216 @@ let liveReady = false;
 function modeHint() {
   $('#modehint').textContent = form.mode.value === 'demo'
     ? 'Invented sample prices, to see how it works. Free.'
-    : liveReady ? 'Claude searches the web for current prices. Uses your API credit and takes a few minutes.'
-    : 'Needs a Claude API key on the server. See the README.';
+    : liveReady ? 'Claude searches the web for current prices. Uses your Claude plan\'s limits and takes a few minutes.'
+    : 'Needs Claude Code signed in with a paid Claude plan. See the README.';
 }
 form.querySelectorAll('[name=mode]').forEach(r => r.onchange = modeHint);
 fetch('/api/config').then(r => r.json()).then(c => { liveReady = c.live_ready; if (liveReady) form.mode.value = 'live'; }).catch(() => {}).finally(modeHint);
 
+/* ---------- talking to the server ---------- */
+// Returns the finished plan, or throws an Error whose message can be shown. Aborting throws AbortError.
+async function request(url, body, onAgent) {
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: running.signal });
+    if (!res.ok) {
+      const detail = (await res.json().catch(() => ({}))).detail?.[0]?.msg?.replace('Value error, ', '');
+      throw Object.assign(new Error(detail || 'The server could not read that request.'), { form: true });
+    }
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (let buffer = ''; ;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (buffer + value).split('\n'); buffer = lines.pop();
+      for (const line of lines) {
+        const ev = JSON.parse(line);
+        if (ev.type === 'agent') onAgent(ev);
+        else if (ev.type === 'result') return ev.plan;
+        else if (ev.type === 'error') throw Object.assign(new Error(ev.message), { form: false });
+      }
+    }
+  } catch (err) {
+    if (err.name === 'AbortError' || 'form' in err) throw err;
+    throw new Error('Could not reach the planner. Check that the server is still running.');
+  }
+  throw new Error('The connection closed before the plan was ready. Try again.');
+}
+function setRunning(on) {
+  running = on ? new AbortController() : null;
+  $('#go').textContent = on ? 'Stop' : 'Plan trip';
+}
+function setStatus(text, bad = false) { $('#status').textContent = text; $('#status').classList.toggle('bad', bad); }
 function setAgent(key, status, message) {
   const li = $('#agent-' + key);
-  li.dataset.status = status;
-  li.querySelector('span').textContent = message;
+  li.dataset.status = status; li.querySelector('span').textContent = message;
 }
-function resetAgents() {
-  $('#agents').replaceChildren(...Object.entries(ROLES).map(([k, [name, what]]) =>
-    el('li', { id: 'agent-' + k }, el('div', { className: 'dot' }), el('b', {}, name), el('span', {}, what))));
+function showTeam(title, sub) {
+  plan = opened = null;
+  $('#title').textContent = title; $('#sub').textContent = sub;
+  for (const id of ['#print', '#intro', '#demo', '#map', '#after', '#panel', '#strip']) $(id).hidden = true;
+  $('#main').className = 'alone'; $('#team').hidden = false; setStatus('');
+  $('#team').replaceChildren(...Object.entries(TEAM).map(([k, [name, what]], i) => {
+    const li = el('li', { id: 'agent-' + k, className: i > 0 && i < 4 ? 'branch' : '' }, el('i'), el('b', {}, name), el('span', {}, what));
+    if (i > 0 && i < 4) li.style.setProperty('--c', LINES[i - 1]);
+    return li;
+  }));
 }
-resetAgents();
-
-function stop(message) {
-  for (const li of $('#agents').children) if (li.dataset.status === 'working') setAgent(li.id.slice(6), 'error', 'Stopped');
-  if (message) show(el('div', { className: 'card' }, el('h2', {}, 'No plan this time'), el('p', {}, message)));
-}
-function show(...nodes) { result.replaceChildren(...nodes); result.hidden = false; }
+showTeam('Your trip, stop by stop', IDLE);
 
 form.onsubmit = async e => {
   e.preventDefault();
   if (running) { running.abort(); return; }
-  const data = Object.fromEntries(new FormData(form));
-  data.interests = new FormData(form).getAll('interests');
+  const fd = new FormData(form), data = Object.fromEntries(fd);
+  data.interests = fd.getAll('interests'); data.transport = fd.getAll('transport');
   data.budget = +data.budget; data.travelers = +data.travelers;
   $('#formerror').textContent = '';
-  resetAgents(); result.hidden = true;
-  running = new AbortController();
-  $('#go').textContent = 'Stop';
-  if (innerWidth <= 860) $('#progress').scrollIntoView({ behavior: 'smooth' });
-  let finished = false;
+  setRunning(true);
+  showTeam(`${data.origin} to ${data.destination}`, 'The team is working on it.');
+  $('#main').scrollIntoView({ behavior: 'smooth' });
   try {
-    const res = await fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), signal: running.signal });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      $('#formerror').textContent = body.detail?.[0]?.msg?.replace('Value error, ', '') || 'The server could not read that request.';
-      return;
-    }
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = '';
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += value;
-      const lines = buffer.split('\n'); buffer = lines.pop();
-      for (const line of lines) {
-        const ev = JSON.parse(line);
-        if (ev.type === 'agent') setAgent(ev.agent, ev.status, ev.message);
-        else if (ev.type === 'result') { finished = true; render(ev.plan); }
-        else if (ev.type === 'error') { finished = true; stop(ev.message); }
-      }
-    }
-    if (!finished) stop('The connection closed before the plan was ready. Try again.');
+    plan = await request('/api/plan', data, ev => setAgent(ev.agent, ev.status, ev.message));
+    render();
   } catch (err) {
-    stop(err.name === 'AbortError' ? '' : 'Could not reach the planner. Check that the server is still running.');
-  } finally { running = null; $('#go').textContent = 'Plan trip'; }
+    for (const li of $('#team').children) if (li.dataset.status === 'working') setAgent(li.id.slice(6), 'error', 'Stopped');
+    $('#sub').textContent = err.name === 'AbortError' ? 'Stopped.' : 'No plan this time.';
+    if (err.form) $('#formerror').textContent = err.message;
+    else if (err.name !== 'AbortError') setStatus(err.message, true);
+  } finally { setRunning(false); }
 };
 
-function render(plan) {
-  const cur = plan.request.currency;
-  const money = n => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(n);
-  const over = plan.status === 'over_budget';
-  const demo = !plan.live && el('p', { className: 'notice' }, 'Demo: every price and business below is invented. Switch to live research for real options.');
-  const scale = Math.max(plan.request.budget, over ? plan.minimum : 0);
-
-  const bar = el('div', { className: 'bar' });
-  bar.setAttribute('aria-hidden', 'true');
-  const rows = Object.entries(COSTS).map(([k, name]) => {
-    const n = plan.costs[k];
-    const seg = el('i'); seg.style.cssText = `background:var(--${k});width:${n / scale * 100}%`;
-    if (n) bar.append(seg);
-    const key = el('span', { className: 'key' }); key.style.background = `var(--${k})`;
-    return el('tr', {}, el('td', {}, key, name), el('td', { className: 'num' }, money(n)));
-  });
-  if (!over) { const seg = el('i'); seg.style.cssText = 'background:var(--left);flex:1'; bar.append(seg); }
-
-  const sum = el('div', { className: 'card' },
-    el('p', { className: 'headline' }, over ? `${money(plan.shortfall)} short of the cheapest trip` : `${money(plan.total)} of ${money(plan.request.budget)}`),
-    el('p', { className: 'soft' }, over
-      ? `The team looked for cheaper flights and stays and still couldn't fit ${money(plan.request.budget)}. This is the least it would cost.`
-      : plan.used_reserve ? `${money(plan.remaining)} left. That is tight, so check prices before booking anything.` : `${money(plan.remaining)} left as a cushion. ${plan.rationale}`),
-    bar,
-    el('table', {}, el('tbody', {}, ...rows, el('tr', { className: 'total' }, el('td', {}, over ? 'Minimum' : 'Total'), el('td', { className: 'num' }, money(over ? plan.minimum : plan.total))))));
-
-  if (over) {
-    sum.append(el('p', { className: 'small', style: 'margin-top:14px' }, 'Raise the budget, shorten the trip, or travel on other dates.'));
-    return show(...[demo, sum].filter(Boolean));
-  }
-
-  const source = o => o.source_url && el('p', { className: 'small' }, el('a', { href: o.source_url, target: '_blank', rel: 'noopener noreferrer' }, 'Price source'));
-  const others = list => list.length > 0 && el('details', {}, el('summary', {}, `${list.length} other options considered`),
-    el('ul', {}, ...list.sort((a, b) => a.cost - b.cost).map(o => el('li', {}, `${o.airline || o.name}, ${money(o.cost)}. ${o.why}`))));
-  const booking = (label, name, o, extra, list) => el('div', { className: 'card' },
-    el('p', { className: 'soft small' }, label), el('h3', {}, name), el('p', { className: 'cost num' }, money(o.cost)),
-    el('p', { className: 'small' }, extra), el('p', { className: 'small soft' }, o.why), source(o), others(list));
-  const when = s => { const d = new Date(s); return isNaN(d) ? s : d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
-  const f = plan.flight, s = plan.stay;
-  const times = [f.arrival && `Lands ${when(f.arrival)}.`, f.departure && `Leaves ${when(f.departure)}.`].filter(Boolean).join(' ');
-  const bookings = el('div', { className: 'bookings' },
-    booking('Flights', f.airline, f, `${f.summary}. ${times}`.replace('..', '.'), plan.alternatives.flights),
-    booking('Stay', s.name, s, `${s.area}. ${money(s.nightly_price)} a night.`, plan.alternatives.stays));
-
-  const days = plan.itinerary.days.map((d, i) => el('div', { className: 'day' },
-    el('div', {}, el('h3', {}, `Day ${i + 1}`), el('p', { className: 'soft small' }, new Date(d.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))),
-    el('div', {}, el('h3', {}, d.theme), d.items.length
-      ? el('ol', {}, ...d.items.map(it => {
-          const a = plan.activities[it.activity_id];
-          return el('li', { className: a ? '' : 'unpaid' }, el('span', { className: 'num soft' }, it.start),
-            el('div', {}, el('div', { className: 'item' }, el('b', {}, it.title), a && el('span', { className: 'num small' }, a.cost ? money(a.cost) : 'Free')),
-              el('p', { className: 'small soft' }, it.detail), a && source(a)));
-        }))
-      : el('p', { className: 'small soft' }, 'Nothing booked.'))));
-  const print = el('button', { type: 'button', className: 'quiet', onclick: () => window.print() }, 'Print');
-  const schedule = el('div', { className: 'card' },
-    el('div', { className: 'top' }, el('h2', { style: 'margin:0' }, `${plan.request.origin} to ${plan.request.destination}`), print),
-    el('p', { style: 'margin-bottom:16px' }, plan.itinerary.overview), ...days,
-    plan.itinerary.tips.length > 0 && el('div', { style: 'border-top:1px solid var(--line);padding-top:16px' }, el('h3', {}, 'Before you go'),
-      el('ul', { className: 'small', style: 'margin:6px 0 0;padding-left:18px' }, ...plan.itinerary.tips.map(t => el('li', {}, t)))));
-  show(...[demo, sum, bookings, schedule].filter(Boolean));
+/* ---------- swapping ---------- */
+async function swap(doing, change) {
+  if (running) return;
+  const alt = plan.alternatives;
+  const body = {
+    request: plan.request, mode: plan.live ? 'live' : 'demo', essentials: plan.costs.essentials, rationale: plan.rationale,
+    transport: [plan.transport, ...alt.transport], stays: [plan.stay, ...alt.stays],
+    wanted: Object.values(plan.activities), spare: alt.activities, strict: false, ...change,
+  };
+  setRunning(true); setStatus(`${doing}…`); $('.app').classList.add('busy');
+  $('#status').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  try {
+    plan = await request('/api/swap', body, ev => setStatus(`${doing}. ${ev.message}…`));
+    opened = null; render();
+    setStatus(plan.dropped.length ? `Done. To make it fit, these were left out: ${plan.dropped.join(', ')}.` : 'Done. Your schedule is up to date.');
+  } catch (err) {
+    setStatus(err.name === 'AbortError' ? 'Stopped. Your plan hasn\'t changed.' : err.message, err.name !== 'AbortError');
+  } finally { setRunning(false); $('.app').classList.remove('busy'); }
 }
+const first = (pick, all) => [pick, ...all.filter(o => o !== pick)];
+
+/* ---------- the finished plan ---------- */
+const when = s => { const d = new Date(s); return isNaN(d) ? s : d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+const source = o => o.source_url && el('a', { href: o.source_url, target: '_blank', rel: 'noopener noreferrer' }, 'Price source');
+
+function render() {
+  const over = plan.status === 'over_budget', req = plan.request;
+  $('#team').hidden = true; setStatus('');
+  $('#demo').hidden = plan.live;
+  drawStrip(over);
+  if (over) {
+    $('#title').textContent = `${req.origin} to ${req.destination} is ${money(plan.shortfall)} over`;
+    $('#sub').textContent = `The cheapest version the team found costs ${money(plan.minimum)}. Your budget is ${money(req.budget)}.`;
+    $('#intro').textContent = 'Raise the budget, shorten the trip, or try other dates.'; $('#intro').hidden = false;
+    return;
+  }
+  $('#title').textContent = `${req.origin} to ${req.destination}, stop by stop`;
+  $('#sub').replaceChildren(`${money(plan.total)} of ${money(req.budget)}. `, plan.used_reserve ? 'That is tight, so check prices before booking. ' : '', el('span', { id: 'hint' }, 'Pick any stop to see more or swap it.'));
+  $('#intro').textContent = plan.itinerary.overview; $('#intro').hidden = !plan.itinerary.overview;
+  $('#print').hidden = $('#map').hidden = $('#panel').hidden = $('#after').hidden = false;
+  $('#main').className = '';
+  drawPanel();
+  $('#after').replaceChildren(plan.itinerary.tips.length ? el('h2', {}, 'Before you go') : '', el('ul', {}, plan.itinerary.tips.map(t => el('li', {}, t))),
+    plan.rationale && el('details', { className: 'base' }, el('summary', {}, 'How the budget was split'), el('p', { className: 'soft', style: 'margin-top:6px;font-size:15px' }, plan.rationale)));
+  per = 0; fit();
+}
+
+function drawStrip(over) {
+  const cell = (name, n, cls = '') => { const d = el('div', { className: cls }, name, el('b', {}, money(n))); d.style.flexGrow = n; return d; };
+  $('#strip').replaceChildren(...Object.entries(COSTS).filter(([k]) => plan.costs[k]).map(([k, name]) => cell(name, plan.costs[k])), over ? '' : cell('Left', plan.remaining, 'left'));
+  $('#strip').hidden = false;
+}
+
+// Stops per row follow the width. Below three, the map turns into a vertical line.
+function fit() {
+  if (!plan || map.hidden || !map.clientWidth) return;
+  const room = Math.floor((map.clientWidth - 94) / 138), now = room < 3 ? 1 : Math.min(room, 6);
+  if (now !== per) { per = now; drawMap(); }
+}
+new ResizeObserver(fit).observe(map);
+
+function drawMap() {
+  map.classList.toggle('tall', per === 1);
+  map.style.setProperty('--per', per);
+  map.replaceChildren(...plan.itinerary.days.map((d, i) => {
+    const date = new Date(d.date + 'T12:00'), part = o => date.toLocaleDateString(undefined, o);
+    const day = el('section', { className: 'day' },
+      el('div', { className: 'hub', ariaHidden: 'true' }, el('span', {}, part({ weekday: 'short' })), el('span', {}, String(date.getDate()))),
+      el('h2', {}, el('span', { className: 'sr' }, part({ weekday: 'long', day: 'numeric', month: 'long' }) + ': '), d.theme));
+    day.style.setProperty('--c', LINES[i % LINES.length]);
+    if (!d.items.length) day.append(el('p', { className: 'free soft' }, 'Nothing booked. The day is yours.'));
+    for (let at = 0; at < d.items.length; at += per) {
+      const group = d.items.slice(at, at + per), last = at + per >= d.items.length;
+      const here = group.findIndex((_, j) => opened === `${i}-${at + j}`);
+      day.append(el('div', { className: last ? 'row' : 'row goes-on' }, group.map((it, j) => stop(it, `${i}-${at + j}`, j === group.length - 1))));
+      if (here >= 0) day.append(detail(group[here], !last));
+    }
+    return day;
+  }));
+}
+
+function stop(it, key, end) {
+  const a = plan.activities[it.activity_id];
+  const b = el('button', { type: 'button', id: 'stop-' + key, className: 'stop' + (a ? '' : ' minor') + (end ? ' end' : ''), ariaExpanded: String(opened === key) },
+    el('i'), el('span', {}, it.start), el('b', { title: it.title }, it.title), a && el('span', {}, price(a.cost)));
+  b.onclick = () => { opened = opened === key ? null : key; drawMap(); $('#stop-' + key).focus({ preventScroll: true }); };
+  return b;
+}
+
+function detail(it, more) {
+  const a = plan.activities[it.activity_id];
+  const box = el('div', { className: 'open' }, more && el('div', { className: 'opened-more' }), el('h3', {}, it.title),
+    it.detail !== (a && `${a.area}. ${a.why}`) && el('p', {}, it.detail));
+  if (!a) return box;
+  const others = Object.values(plan.activities).filter(o => o !== a), spare = plan.alternatives.activities;
+  const hours = `${a.duration_hours} ${a.duration_hours === 1 ? 'hour' : 'hours'}`;
+  box.append(el('p', { className: 'soft' }, `${a.area}. ${hours}, ${a.cost ? money(a.cost) + ' in total' : 'free'}. `, a.why), source(a) || '');
+  box.append(el('div', { className: 'acts' }, el('button', { type: 'button', className: 'plain', onclick: () => swap(`Leaving out ${a.name}`, { wanted: others, spare: [...spare, a], strict: true }) }, 'Leave this out')));
+  if (spare.length) box.append(el('p', { style: 'font-weight:700;margin-top:8px' }, 'Swap it for'), el('ul', { className: 'choices', style: 'margin-top:0' },
+    [...spare].sort((x, y) => y.quality - x.quality || x.cost - y.cost).map(o => {
+      const extra = o.cost - a.cost - plan.remaining;
+      return el('li', {}, el('div', {}, o.name, el('span', { className: 'soft' }, ` ${price(o.cost)}, ${o.duration_hours} h`)),
+        el('button', { type: 'button', className: 'plain', disabled: extra > 0, ariaLabel: `Swap for ${o.name}`, onclick: () => swap(`Swapping in ${o.name}`, { wanted: [...others, o], spare: [...spare.filter(s => s !== o), a], strict: true }) }, extra > 0 ? `${money(extra)} over` : 'Swap'));
+    })));
+  return box;
+}
+
+function drawPanel() {
+  const t = plan.transport, s = plan.stay, alt = plan.alternatives, nights = plan.itinerary.days.length - 1;
+  const fixed = plan.costs.essentials;
+  const button = (o, other, doing, change) => {
+    const extra = o.cost + other + fixed - plan.request.budget;
+    return el('button', { type: 'button', className: 'plain', disabled: extra > 0, onclick: () => swap(doing, change) }, extra > 0 ? `${money(extra)} over budget` : 'Switch to this');
+  };
+  const byCost = list => [...list].sort((a, b) => a.cost - b.cost);
+  const ride = (o, chosen) => el('details', { className: 'opt' + (chosen ? ' chosen' : '') },
+    el('summary', {}, el('div', { className: 'badge', ariaHidden: 'true' }, MODES[o.mode][0]), el('span', {}, o.operator, el('small', {}, MODES[o.mode] + (chosen ? ', chosen' : ''))), el('b', {}, money(o.cost))),
+    el('div', { className: 'more' }, el('p', {}, sentence(o.summary)),
+      (o.arrival || o.departure) && el('p', {}, [o.arrival && `Arrives ${when(o.arrival)}.`, o.departure && `Heads home ${when(o.departure)}.`].filter(Boolean).join(' ')),
+      el('p', { className: 'soft' }, o.why), source(o),
+      !chosen && button(o, s.cost, `Switching to ${o.operator}`, { transport: first(o, [t, ...alt.transport]) })));
+  const bed = o => el('details', { className: 'opt' },
+    el('summary', {}, el('span', {}, o.name, el('small', {}, o.area)), el('b', {}, money(o.cost))),
+    el('div', { className: 'more' }, el('p', {}, `${money(o.nightly_price)} a night.`), el('p', { className: 'soft' }, o.why), source(o),
+      button(o, t.cost, `Switching to ${o.name}`, { stays: first(o, [s, ...alt.stays]) })));
+  $('#panel').replaceChildren(
+    el('section', {}, el('h2', {}, 'The way there and back'), el('div', { className: 'card' }, ride(t, true), byCost(alt.transport).map(o => ride(o)))),
+    el('section', {}, el('h2', {}, 'Your base'), el('div', { className: 'card base' }, el('h3', {}, s.name),
+      el('p', {}, `${s.area}. ${nights} ${nights === 1 ? 'night' : 'nights'} at ${money(s.nightly_price)}, ${money(s.cost)} in total.`), el('p', { className: 'soft' }, s.why), source(s),
+      alt.stays.length > 0 && el('details', {}, el('summary', {}, `See ${alt.stays.length} other ${alt.stays.length === 1 ? 'place' : 'places'}`), byCost(alt.stays).map(bed))),
+      plan.live && el('p', { className: 'soft', style: 'font-size:15px;margin-top:16px' }, 'Some prices are estimates. Check them again before you book.')));
+}
+$('#print').onclick = () => print();
 </script>
 </body>
 </html>

@@ -5,30 +5,43 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
-from .claude_agents import AgentError, ClaudeAgents
+from .claude_agents import ClaudeAgents
+from .claude_code import AgentError, plan_ready
 from .demo_agents import DemoAgents
-from .models import TripRequest
-from .orchestrator import plan_trip
+from .budget import MAX_ACTIVITIES
+from .models import Activity, Stay, Transport, TripRequest
+from .orchestrator import plan_trip, swap
 
 log = logging.getLogger("travel_planner")
 app = FastAPI(title="Travel planner")
 STATIC = Path(__file__).parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 class PlanRequest(TripRequest):
     mode: Literal["live", "demo"] = "demo"
 
 
-def has_credentials() -> bool:
-    names = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_FEDERATION_RULE_ID")
-    return any(os.environ.get(n) for n in names) or (Path.home() / ".config" / "anthropic").is_dir()
+class SwapRequest(BaseModel):
+    """A finished plan's own options, with the traveller's picks first."""
+
+    request: TripRequest
+    mode: Literal["live", "demo"]
+    transport: list[Transport] = Field(min_length=1, max_length=60)
+    stays: list[Stay] = Field(min_length=1, max_length=60)
+    wanted: list[Activity] = Field(max_length=MAX_ACTIVITIES)
+    spare: list[Activity] = Field(max_length=60)
+    essentials: int = Field(ge=0)
+    rationale: str
+    strict: bool = Field(description="Refuse the swap rather than drop an activity")
 
 
 @app.get("/")
@@ -37,19 +50,32 @@ def index() -> FileResponse:
 
 
 @app.get("/api/config")
-def config() -> dict:
-    return {"live_ready": has_credentials()}
+async def config() -> dict:
+    return {"live_ready": await plan_ready()}
 
 
 @app.post("/api/plan")
 async def plan(req: PlanRequest) -> StreamingResponse:
+    trip = TripRequest(**req.model_dump(exclude={"mode"}))
+    return _stream(req.mode, lambda agents, emit: plan_trip(trip, agents, emit))
+
+
+@app.post("/api/swap")
+async def swap_option(req: SwapRequest) -> StreamingResponse:
+    return _stream(req.mode, lambda agents, emit: swap(
+        req.request, agents, emit, req.transport, req.stays, req.wanted, req.spare, req.essentials, req.rationale, req.strict,
+    ))
+
+
+def _stream(mode: str, job) -> StreamingResponse:
     queue: asyncio.Queue[dict | None] = asyncio.Queue()
 
     async def work() -> None:
         try:
-            agents = ClaudeAgents() if req.mode == "live" else DemoAgents()
-            trip = TripRequest(**req.model_dump(exclude={"mode"}))
-            await queue.put({"type": "result", "plan": await plan_trip(trip, agents, queue.put)})
+            if mode == "live" and not await plan_ready():
+                raise AgentError("Live research needs Claude Code signed in with a paid Claude plan. Demo mode works without it.")
+            agents = ClaudeAgents() if mode == "live" else DemoAgents()
+            await queue.put({"type": "result", "plan": await job(agents, queue.put)})
         except AgentError as e:
             await queue.put({"type": "error", "message": str(e)})
         except Exception:

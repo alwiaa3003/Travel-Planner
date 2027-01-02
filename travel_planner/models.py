@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 Pace = Literal["relaxed", "balanced", "packed"]
+Mode = Literal["flight", "train", "bus", "car", "ferry"]
 TimeOfDay = Literal["morning", "afternoon", "evening", "any"]
 
 
@@ -21,6 +22,7 @@ class TripRequest(BaseModel):
     budget: int = Field(gt=0, le=100_000_000, description="Total for the whole party")
     currency: Literal["USD", "EUR", "GBP", "INR", "AUD", "CAD", "JPY", "SGD", "AED", "IDR"] = "USD"
     interests: list[str] = Field(default_factory=list, max_length=12)
+    transport: list[Mode] = Field(default_factory=list, max_length=5, description="Ways to travel; empty means any")
     pace: Pace = "balanced"
     notes: str = Field(default="", max_length=1000)
 
@@ -52,7 +54,7 @@ class TripRequest(BaseModel):
 
 
 class BudgetPlan(BaseModel):
-    flights_share: float = Field(ge=0, description="Relative weight for flights")
+    transport_share: float = Field(ge=0, description="Relative weight for getting there and back")
     stay_share: float = Field(ge=0, description="Relative weight for accommodation")
     activities_share: float = Field(ge=0, description="Relative weight for activities")
     daily_essentials_per_person: float = Field(
@@ -61,15 +63,21 @@ class BudgetPlan(BaseModel):
     rationale: str = Field(description="One or two sentences")
 
 
-class Flight(BaseModel):
-    airline: str
-    summary: str = Field(description="Route, stops and rough duration, both directions")
-    total_price: float = Field(ge=0, description="Round trip for the WHOLE party, in the trip currency")
+class Transport(BaseModel):
+    """One way of getting there and back."""
+
+    mode: Mode
+    operator: str = Field(description="Airline, railway, bus or ferry company; for a car, 'Own car' or the rental company")
+    summary: str = Field(description="Route, changes or stops, and rough duration, both directions")
+    total_price: float = Field(
+        ge=0,
+        description="Round trip for the WHOLE party, in the trip currency. For a car: fuel, tolls, parking and any rental",
+    )
     arrival: str | None = Field(
         description="Local arrival at the destination, YYYY-MM-DDTHH:MM, or null if unknown"
     )
     departure: str | None = Field(
-        description="Local departure of the return flight, YYYY-MM-DDTHH:MM, or null if unknown"
+        description="Local departure of the journey home, YYYY-MM-DDTHH:MM, or null if unknown"
     )
     quality: int = Field(ge=1, le=10, description="Convenience and comfort, 10 is best")
     why: str = Field(description="One sentence")
@@ -103,8 +111,8 @@ class Activity(BaseModel):
     source_url: str | None = Field(description="Page the price came from, or null")
 
 
-class FlightOptions(BaseModel):
-    options: list[Flight]
+class TransportOptions(BaseModel):
+    options: list[Transport]
 
 
 class StayOptions(BaseModel):
